@@ -193,8 +193,12 @@ pub struct Settings {
     pub double_click_fullscreen: bool,
     pub video_wheel_volume: bool,
     pub original_audio: bool,
-    /// play a muted preview when the pointer rests on a thumbnail
+    /// play a preview when the pointer rests on a thumbnail
     pub hover_preview: bool,
+    /// play sound automatically during hover previews (remembered by the preview mute button)
+    pub hover_preview_audio: bool,
+    /// switch tabs (or navigate back/forward) with a horizontal two-finger trackpad swipe
+    pub trackpad_swipe_tabs: bool,
     /// show archived annotations (notes and links YouTube removed in 2019)
     pub annotations: bool,
     /// crop or zoom of the picture, a value of `player::aspect::MODES` ("original", "auto", "21:9"...)
@@ -407,6 +411,8 @@ impl Default for Settings {
             video_wheel_volume: false,
             original_audio: true,
             hover_preview: true,
+            hover_preview_audio: true,
+            trackpad_swipe_tabs: true,
         }
     }
 }
@@ -2069,6 +2075,16 @@ mod watched_tests {
         assert!(!is_watched(120.0, 0.0));
         assert!(!is_watched(120.0, f64::NAN));
         assert!(!is_watched(f64::NAN, 600.0));
+    }
+
+    #[test]
+    fn hover_audio_and_trackpad_swipe_default_on_for_existing_settings() {
+        let defaults = super::Settings::default();
+        assert!(defaults.hover_preview_audio);
+        assert!(defaults.trackpad_swipe_tabs);
+        let old: super::Settings = serde_json::from_str(r#"{"hover_preview":true}"#).unwrap();
+        assert!(old.hover_preview_audio);
+        assert!(old.trackpad_swipe_tabs);
     }
 }
 

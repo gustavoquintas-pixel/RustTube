@@ -885,9 +885,25 @@ pub fn chip_row(id: &'static str, scroll: &ScrollHandle, chips: Vec<AnyElement>,
                 }),
             )
     };
+    let wheel_scroll = scroll.clone();
     div()
         .relative()
-        .child(div().id(id).flex().gap_3().px_6().overflow_x_scroll().track_scroll(scroll).children(chips))
+        .child(
+            div()
+                .id(id)
+                .flex()
+                .gap_3()
+                .px_6()
+                .overflow_x_scroll()
+                .track_scroll(scroll)
+                .on_scroll(move |ev: &ScrollEvent, window, cx| {
+                    let d = ev.delta.pixel_delta(window.line_height());
+                    if wheel_scroll.max_offset().x > px(0.) && d.x.abs() > d.y.abs() {
+                        cx.stop_propagation();
+                    }
+                })
+                .children(chips),
+        )
         .when(scrolled > px(1.), |d| d.child(arrow(true)))
         .when(scrolled < max - px(1.), |d| d.child(arrow(false)))
 }

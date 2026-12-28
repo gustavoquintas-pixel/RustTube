@@ -1037,5 +1037,9 @@
   "Start with Windows": "Start with Windows",
   "Open Stream Tube in the notification area when you sign in to Windows": "Open Stream Tube in the notification area when you sign in to Windows",
   "Auto-translate": "自動翻訳",
-  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones"
+  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones",
+  "Play hover previews with sound": "ホバープレビューを音声付きで再生",
+  "Play audio automatically when resting the pointer on a thumbnail": "サムネイルにカーソルを合わせたときに音声を自動再生します",
+  "Trackpad swipe to switch tabs": "トラックパッドスワイプでタブを切り替え",
+  "Swipe left or right with two fingers to switch tabs, or go back and forward with one tab": "2本指で左右にスワイプしてタブを切り替えるか、戻る・進む操作を行います"
 }

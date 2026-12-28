@@ -1,5 +1,5 @@
-//! Inline previews: when the pointer rests on a video thumbnail, a second, muted
-//! player plays the video inside it (like youtube.com).
+//! Inline previews: when the pointer rests on a video thumbnail, a second
+//! player plays the video inside it (like youtube.com), with toggleable sound.
 //!
 //! The preview is drawn by the app above the page (see `slot::SlotFollower`), so
 //! its frames never re-render the page the thumbnail belongs to.
@@ -116,6 +116,12 @@ pub fn hover(id: &str, hovered: bool, cx: &mut App) {
             if p.read(cx).serial != serial {
                 return;
             }
+            {
+                let pl = crate::player::controller::player(cx).read(cx);
+                if pl.video.is_some() && !pl.paused && !pl.eof {
+                    return;
+                }
+            }
             let Ok(info) = info else { return };
             p.update(cx, |p, cx| p.start(&info, cx));
         });
@@ -156,6 +162,20 @@ pub fn stop(cx: &mut App) {
 }
 
 impl Preview {
+    /// Toggles hover preview audio and persists the choice.
+    pub fn toggle_audio(&mut self, cx: &mut Context<Self>) {
+        let on = !store::settings_snapshot().hover_preview_audio;
+        store::update_settings(|s| s.hover_preview_audio = on);
+        if let Some(m) = &self.mpv {
+            m.set_flag("mute", !on);
+            if on {
+                let vol = store::settings_snapshot().volume.clamp(0.0, 100.0);
+                m.set_f64("volume", vol);
+            }
+        }
+        cx.notify();
+    }
+
     /// Jumps to a fraction (0..1) of the video.
     pub fn seek_fraction(&mut self, f: f64, cx: &mut Context<Self>) {
         let Some(m) = &self.mpv else { return };
@@ -194,12 +214,17 @@ impl Preview {
         }
         let (tx, rx) = futures::channel::mpsc::unbounded::<MpvEvent>();
         let ua = crate::api::http::BROWSER_UA;
-        let proxy = store::settings_snapshot().proxy.clone();
+        let settings = store::settings_snapshot();
+        let proxy = settings.proxy.clone();
+        let muted = !settings.hover_preview_audio;
+        let vol = format!("{}", settings.volume.clamp(0.0, 100.0).round() as u32);
         let mut opts: Vec<(&str, &str)> = vec![
             ("vo", "libmpv"),
-            ("hwdec", if cfg!(windows) && store::hwdec_value(&store::settings_snapshot().hwdec) != "no" && !self.force_software_renderer { "auto-copy" } else { "no" }),
-            ("mute", "yes"),
-            ("aid", "no"),
+            ("hwdec", if cfg!(windows) && store::hwdec_value(&settings.hwdec) != "no" && !self.force_software_renderer { "auto-copy" } else { "no" }),
+            ("mute", if muted { "yes" } else { "no" }),
+            ("volume", vol.as_str()),
+            ("audio-client-name", "RustTube Preview"),
+            ("video-sync", "audio"),
             ("sid", "no"),
             ("keep-open", "yes"),
             ("idle", "yes"),
@@ -279,17 +304,24 @@ impl Preview {
     }
 
     fn start(&mut self, info: &crate::api::types::StreamInfo, cx: &mut Context<Self>) {
-        let src = if info.hls_only {
-            info.hls_url.as_deref().map(|u| crate::player::proxy::local_hls(u, 360, None))
-        } else if info.is_live || (info.video.is_empty() && info.muxed.is_empty()) {
-            info.hls_url.clone()
+        let settings = store::settings_snapshot();
+        let audio_name = streams::hls_audio_choice(info, None);
+        let src = if info.hls_only || info.is_live || (info.video.is_empty() && info.muxed.is_empty()) {
+            info.hls_url
+                .as_deref()
+                .map(|u| crate::player::proxy::local_hls(u, 360, audio_name.as_deref()))
         } else {
-            let codec = store::settings_snapshot().codec_pref.clone();
-            let (v, _) = streams::pick_formats(info, 360, &codec, None);
-            match v {
-                Some(v) => streams::mpv_source(Some(v), None, info.length_secs),
-                // bounded ranges through the local proxy, like the main player (#319)
-                None => info
+            let (v, a) = streams::pick_formats(info, 360, &settings.codec_pref, None);
+            match (v, a) {
+                (Some(v), Some(a)) => streams::mpv_source(Some(v), Some(a), info.length_secs),
+                // bounded ranges through the local proxy, like the main player (#319);
+                // prefer a muxed file with sound if adaptive returned video only
+                (Some(_), None) => info
+                    .muxed
+                    .first()
+                    .map(|m| crate::player::proxy::local_url(&m.url, m.content_length, &m.mime))
+                    .or_else(|| streams::mpv_source(v, None, info.length_secs)),
+                (None, _) => info
                     .muxed
                     .first()
                     .map(|m| crate::player::proxy::local_url(&m.url, m.content_length, &m.mime)),
@@ -297,6 +329,8 @@ impl Preview {
         };
         let Some(src) = src else { return };
         let Some(m) = self.ensure_mpv(cx) else { return };
+        m.set_f64("volume", settings.volume.clamp(0.0, 100.0));
+        m.set_flag("mute", !settings.hover_preview_audio);
         self.ready = false;
         // The loadfile options moved from the third to the fourth argument in mpv 0.38.
         let _ = m.command(&["loadfile", &src, "replace", "-1", "pause=no"])
@@ -382,7 +416,9 @@ fn clock(secs: f64) -> String {
 
 impl Render for PreviewView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let radius = px(12. * store::settings_snapshot().thumb_radius / 12.);
+        let settings = store::settings_snapshot();
+        let radius = px(12. * settings.thumb_radius / 12.);
+        let audio_on = settings.hover_preview_audio;
         let accent = cx.try_global::<crate::ui::Pal>().map(|p| p.accent).unwrap_or(red());
         let (frame, pos, dur) = {
             let p = self.preview.read(cx);
@@ -394,6 +430,33 @@ impl Render for PreviewView {
         let el = div().id("preview").group("preview").relative().size_full().rounded(radius).overflow_hidden().when_some(frame, |d, f| {
             d.bg(black())
                 .child(img(ImageSource::Render(f)).size_full().rounded(radius).object_fit(ObjectFit::Cover))
+                // mute/unmute button, top left (keeps top-right clear for the card's hide button)
+                .child(
+                    div()
+                        .id("preview-mute")
+                        .absolute()
+                        .top(px(8.))
+                        .left(px(8.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(28.))
+                        .rounded_full()
+                        .cursor_pointer()
+                        .bg(hsla(0., 0., 0., 0.72))
+                        .hover(|s| s.bg(hsla(0., 0., 0., 0.9)))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.preview.update(cx, |p, cx| p.toggle_audio(cx));
+                        }))
+                        .child(
+                            crate::ui::icon(if audio_on { "volume-2" } else { "volume-x" })
+                                .size_4()
+                                .text_color(white()),
+                        ),
+                )
                 // time left, bottom right (like the duration badge it covers)
                 .when(dur > 0.0, |d| {
                     d.child(

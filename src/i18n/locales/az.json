@@ -1037,5 +1037,9 @@
   "Start with Windows": "Start with Windows",
   "Open Stream Tube in the notification area when you sign in to Windows": "Open Stream Tube in the notification area when you sign in to Windows",
   "Auto-translate": "Avtomatik tərcümə",
-  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones"
+  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones",
+  "Play hover previews with sound": "Önizləmələri səslə oynat",
+  "Play audio automatically when resting the pointer on a thumbnail": "Kursoru eskiz üzərində saxladıqda səsi avtomatik oynat",
+  "Trackpad swipe to switch tabs": "Trekpad sürüşdürməsi ilə vərəqləri dəyiş",
+  "Swipe left or right with two fingers to switch tabs, or go back and forward with one tab": "Vərəqləri dəyişmək üçün iki barmaqla sola və ya sağa sürüşdürün"
 }

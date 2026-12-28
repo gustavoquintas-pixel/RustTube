@@ -243,6 +243,101 @@ mod miniplayer_tests {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SwipeDirection {
+    Prev,
+    Next,
+}
+
+/// Accumulates precise horizontal trackpad scroll deltas into discrete
+/// one-action-per-gesture swipes, ignoring vertical scrolls and inertia tails.
+struct TrackpadSwipe {
+    acc_x: f32,
+    acc_y: f32,
+    last: std::time::Instant,
+    used: bool,
+    vertical: bool,
+}
+
+impl Default for TrackpadSwipe {
+    fn default() -> Self {
+        Self {
+            acc_x: 0.0,
+            acc_y: 0.0,
+            last: std::time::Instant::now() - std::time::Duration::from_secs(1),
+            used: false,
+            vertical: false,
+        }
+    }
+}
+
+impl TrackpadSwipe {
+    const RESET_GAP: std::time::Duration = std::time::Duration::from_millis(220);
+    const HORIZONTAL_THRESHOLD: f32 = 56.0;
+    const VERTICAL_LOCK: f32 = 24.0;
+
+    fn feed(&mut self, dx: f32, dy: f32, now: std::time::Instant) -> Option<SwipeDirection> {
+        if now.duration_since(self.last) > Self::RESET_GAP {
+            self.acc_x = 0.0;
+            self.acc_y = 0.0;
+            self.used = false;
+            self.vertical = false;
+        }
+        self.last = now;
+        if self.used || self.vertical {
+            return None;
+        }
+        self.acc_x += dx;
+        self.acc_y += dy;
+        if self.acc_y.abs() >= Self::VERTICAL_LOCK && self.acc_y.abs() >= self.acc_x.abs() {
+            self.vertical = true;
+            return None;
+        }
+        if self.acc_x.abs() >= Self::HORIZONTAL_THRESHOLD && self.acc_x.abs() > self.acc_y.abs() * 1.5 {
+            let dir = if self.acc_x < 0.0 { SwipeDirection::Next } else { SwipeDirection::Prev };
+            self.acc_x = 0.0;
+            self.acc_y = 0.0;
+            self.used = true;
+            return Some(dir);
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod trackpad_swipe_tests {
+    use super::{SwipeDirection, TrackpadSwipe};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn horizontal_swipe_fires_once_and_ignores_momentum() {
+        let mut s = TrackpadSwipe::default();
+        let t0 = Instant::now();
+        assert_eq!(s.feed(-20.0, 1.0, t0), None);
+        assert_eq!(s.feed(-20.0, 0.0, t0 + Duration::from_millis(16)), None);
+        assert_eq!(s.feed(-20.0, -1.0, t0 + Duration::from_millis(32)), Some(SwipeDirection::Next));
+        // Inertia events keep arriving quickly and must not retrigger
+        for i in 1..=10 {
+            assert_eq!(s.feed(-18.0, 0.0, t0 + Duration::from_millis(32 + i * 16)), None);
+        }
+        // After a pause, a swipe in the opposite direction triggers cleanly
+        let t1 = t0 + Duration::from_millis(500);
+        assert_eq!(s.feed(30.0, 0.0, t1), None);
+        assert_eq!(s.feed(30.0, 0.0, t1 + Duration::from_millis(16)), Some(SwipeDirection::Prev));
+    }
+
+    #[test]
+    fn vertical_scrolling_with_horizontal_drift_never_switches_tabs() {
+        let mut s = TrackpadSwipe::default();
+        let t0 = Instant::now();
+        assert_eq!(s.feed(-5.0, -15.0, t0), None);
+        assert_eq!(s.feed(-5.0, -15.0, t0 + Duration::from_millis(16)), None);
+        for i in 2..=12 {
+            assert_eq!(s.feed(-12.0, -4.0, t0 + Duration::from_millis(i * 16)), None);
+        }
+    }
+}
+
 pub fn navigate(route: Route, window: &mut Window, cx: &mut App) {
     // Ctrl+click (Cmd+click) on any card or link opens it in a new tab, like a browser
     if window.modifiers().secondary(cx) {
@@ -1429,10 +1524,15 @@ impl Render for Shell {
             let slot = cx.global::<crate::ui::slot::MiniSlot>().0.clone();
             crate::ui::slot::SlotFollower::with_slot(slot, a.mini_view.clone())
         });
+        let images = a.images.clone();
+        let app = self.app.clone();
         div()
-            .image_cache(a.images.clone())
+            .image_cache(images)
             .size_full()
             .relative()
+            .on_scroll(move |ev: &ScrollEvent, window, cx| {
+                app.update(cx, |a, cx| a.on_trackpad_swipe(ev, window, cx));
+            })
             .child(AnyView::from(self.app.clone()).cached(StyleRefinement::default().size_full()))
             .children(control_overlays())
             .children(main)
@@ -1507,6 +1607,7 @@ pub struct AppView {
     subs_expanded: bool,
     /// downloads dropdown under the topbar button
     dl_panel: bool,
+    trackpad_swipe: TrackpadSwipe,
     _subs: Vec<Subscription>,
     had_mini_video: bool,
 }
@@ -1728,6 +1829,7 @@ impl AppView {
                 super::history::refresh_current(cx, false);
             } else {
                 this.space_down = false;
+                crate::player::preview::stop(cx);
                 player(cx).update(cx, |p, cx| {
                     p.end_boost();
                     cx.notify();
@@ -1913,6 +2015,7 @@ impl AppView {
             drawer_open: false,
             subs_expanded: false,
             dl_panel: false,
+            trackpad_swipe: TrackpadSwipe::default(),
             space_down: false,
             _subs: subs,
         }
@@ -2677,6 +2780,37 @@ impl AppView {
         if n > 1 {
             let i = (self.active_tab as isize + step).rem_euclid(n) as usize;
             self.switch_tab(i, window, cx);
+        }
+    }
+
+    fn on_trackpad_swipe(&mut self, ev: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !ev.delta.precise()
+            || !store::settings_snapshot().trackpad_swipe_tabs
+            || self.dialog.is_some()
+            || cx.global::<UiState>().fullscreen
+        {
+            return;
+        }
+        let d = ev.delta.pixel_delta(window.line_height());
+        let dx: f32 = d.x.into();
+        let dy: f32 = d.y.into();
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        let Some(dir) = self.trackpad_swipe.feed(dx, dy, std::time::Instant::now()) else {
+            return;
+        };
+        if self.tabs.len() > 1 {
+            let step = match dir {
+                SwipeDirection::Next => 1,
+                SwipeDirection::Prev => -1,
+            };
+            self.cycle_tab(step, window, cx);
+        } else {
+            match dir {
+                SwipeDirection::Prev => self.back(window, cx),
+                SwipeDirection::Next => self.forward(window, cx),
+            }
         }
     }
 

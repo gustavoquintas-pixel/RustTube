@@ -2147,6 +2147,9 @@ impl Player {
     }
 
     pub fn set_paused(&mut self, p: bool, cx: &mut App) {
+        if !p {
+            crate::player::preview::stop(cx);
+        }
         if !p && store::settings_snapshot().resume_playback {
             if let Some(position) = self.updated_position_while_paused() {
                 self.seek_to(position);

@@ -1037,5 +1037,9 @@
   "Start with Windows": "Start with Windows",
   "Open Stream Tube in the notification area when you sign in to Windows": "Open Stream Tube in the notification area when you sign in to Windows",
   "Auto-translate": "Tự động dịch",
-  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones"
+  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones",
+  "Play hover previews with sound": "Phát bản xem trước có âm thanh",
+  "Play audio automatically when resting the pointer on a thumbnail": "Tự động phát âm thanh khi di chuột lên hình thu nhỏ",
+  "Trackpad swipe to switch tabs": "Vuốt bàn di chuột để chuyển thẻ",
+  "Swipe left or right with two fingers to switch tabs, or go back and forward with one tab": "Vuốt sang trái hoặc phải bằng hai ngón tay để chuyển thẻ hoặc quay lại/đi tiếp"
 }

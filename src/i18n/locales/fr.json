@@ -1037,5 +1037,9 @@
   "Start with Windows": "Start with Windows",
   "Open Stream Tube in the notification area when you sign in to Windows": "Open Stream Tube in the notification area when you sign in to Windows",
   "Auto-translate": "Traduction automatique",
-  "YouTube isn't translating captions right now, so these are the original ones": "YouTube ne traduit pas les sous-titres pour le moment, voici donc les sous-titres d'origine"
+  "YouTube isn't translating captions right now, so these are the original ones": "YouTube ne traduit pas les sous-titres pour le moment, voici donc les sous-titres d'origine",
+  "Play hover previews with sound": "Lire les aperçus avec le son",
+  "Play audio automatically when resting the pointer on a thumbnail": "Lire l'audio automatiquement lorsque le pointeur survole une miniature",
+  "Trackpad swipe to switch tabs": "Balayer sur le pavé tactile pour changer d'onglet",
+  "Swipe left or right with two fingers to switch tabs, or go back and forward with one tab": "Balayez à gauche ou à droite avec deux doigts pour changer d'onglet ou naviguer"
 }

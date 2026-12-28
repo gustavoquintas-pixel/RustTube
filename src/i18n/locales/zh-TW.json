@@ -1037,5 +1037,9 @@
   "Start with Windows": "Start with Windows",
   "Open Stream Tube in the notification area when you sign in to Windows": "Open Stream Tube in the notification area when you sign in to Windows",
   "Auto-translate": "自動翻譯",
-  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones"
+  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones",
+  "Play hover previews with sound": "懸停預覽時播放聲音",
+  "Play audio automatically when resting the pointer on a thumbnail": "將指標停留在縮圖上時自動播放音訊",
+  "Trackpad swipe to switch tabs": "觸控板滑動切換分頁",
+  "Swipe left or right with two fingers to switch tabs, or go back and forward with one tab": "雙指左右滑動切換分頁，或在單分頁時上一頁與下一頁"
 }
